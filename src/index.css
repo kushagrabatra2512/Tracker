@@ -1,0 +1,227 @@
+@import url('https://fonts.googleapis.com/css2?family=Inter:wght@300;400;500;600;700&display=swap');
+
+@tailwind base;
+@tailwind components;
+@tailwind utilities;
+
+@layer base {
+  body {
+    @apply bg-slate-50 text-slate-900 font-sans antialiased selection:bg-indigo-500 selection:text-white;
+  }
+}
+
+/* Custom Scrollbars */
+::-webkit-scrollbar {
+  width: 6px;
+  height: 6px;
+}
+::-webkit-scrollbar-track {
+  @apply bg-slate-100;
+}
+::-webkit-scrollbar-thumb {
+  @apply bg-slate-300 rounded-full hover:bg-slate-400;
+}
+
+/* Modal entry animation */
+@keyframes zoom-in {
+  from {
+    opacity: 0;
+    transform: scale(0.95);
+  }
+  to {
+    opacity: 1;
+    transform: scale(1);
+  }
+}
+
+.animate-zoom-in {
+  animation: zoom-in 0.2s ease-out;
+}
+
+/* Slide-in animation for expanding sections */
+@keyframes slide-in {
+  from {
+    opacity: 0;
+    transform: translateY(-8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+.animate-slide-in {
+  animation: slide-in 0.2s ease-out;
+}
+
+/* Glass panel utility */
+.glass-panel {
+  background: rgba(255, 255, 255, 0.7);
+  backdrop-filter: blur(12px);
+  border: 1px solid rgba(226, 232, 240, 0.8);
+}
+
+/* Glow button utility */
+.glow-btn {
+  transition: all 0.3s cubic-bezier(0.4, 0, 0.2, 1);
+}
+.glow-btn:hover {
+  box-shadow: 0 0 20px rgba(99, 102, 241, 0.4);
+}
+
+/* Mobile touch-friendly overrides */
+@media (max-width: 640px) {
+  input[type="date"],
+  input[type="time"],
+  select {
+    font-size: 16px; /* prevents iOS zoom on focus */
+  }
+}
+
+/* ─── Rich Note Formatting ─────────────────────────────────────────────────── */
+
+/* Code blocks */
+.note-content pre {
+  background: #1e293b;
+  color: #e2e8f0;
+  border-radius: 12px;
+  padding: 16px 20px;
+  margin: 12px 0;
+  font-family: 'JetBrains Mono', 'Fira Code', 'Cascadia Code', ui-monospace, monospace;
+  font-size: 12.5px;
+  line-height: 1.7;
+  overflow-x: auto;
+  border: 1px solid #334155;
+  tab-size: 2;
+}
+
+/* Inline code */
+.note-content code:not(pre code) {
+  background: #f1f5f9;
+  color: #e11d48;
+  padding: 1.5px 6px;
+  border-radius: 5px;
+  font-family: 'JetBrains Mono', 'Fira Code', ui-monospace, monospace;
+  font-size: 0.85em;
+  font-weight: 500;
+  border: 1px solid #e2e8f0;
+}
+
+/* Blockquotes */
+.note-content blockquote {
+  border-left: 3px solid #6366f1;
+  background: #eef2ff;
+  padding: 10px 16px;
+  margin: 12px 0;
+  border-radius: 0 10px 10px 0;
+  color: #3730a3;
+  font-size: 13.5px;
+  line-height: 1.7;
+}
+
+/* Horizontal rules */
+.note-content hr {
+  border: none;
+  height: 1px;
+  background: linear-gradient(90deg, transparent, #cbd5e1 30%, #cbd5e1 70%, transparent);
+  margin: 16px 0;
+}
+
+/* Highlighted text */
+.note-content mark,
+.note-highlight {
+  background: linear-gradient(120deg, #fef08a 0%, #fde047 100%);
+  color: #713f12;
+  padding: 1px 4px;
+  border-radius: 3px;
+  font-weight: 500;
+}
+
+/* Strikethrough */
+.note-content del {
+  text-decoration: line-through;
+  color: #94a3b8;
+}
+
+/* Checklist items */
+.note-content .checklist-item {
+  display: flex;
+  align-items: flex-start;
+  gap: 8px;
+  margin: 4px 0;
+}
+
+.note-content .checklist-box {
+  width: 16px;
+  height: 16px;
+  border-radius: 4px;
+  border: 2px solid #cbd5e1;
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  flex-shrink: 0;
+  margin-top: 3px;
+  transition: all 0.15s ease;
+}
+
+.note-content .checklist-box.checked {
+  background: #6366f1;
+  border-color: #6366f1;
+}
+
+.note-content .checklist-box.checked::after {
+  content: '';
+  width: 8px;
+  height: 5px;
+  border-left: 2px solid white;
+  border-bottom: 2px solid white;
+  transform: rotate(-45deg) translateY(-1px);
+}
+
+.note-content .checklist-text.checked {
+  text-decoration: line-through;
+  color: #94a3b8;
+}
+
+/* Links */
+.note-content a {
+  color: #4f46e5;
+  text-decoration: underline;
+  text-underline-offset: 2px;
+  text-decoration-color: #a5b4fc;
+  font-weight: 500;
+  transition: all 0.15s ease;
+}
+.note-content a:hover {
+  color: #3730a3;
+  text-decoration-color: #6366f1;
+}
+
+/* Preview pane */
+.note-preview-pane {
+  background: #fafbfd;
+  border: 1px solid #e2e8f0;
+  border-radius: 12px;
+  padding: 16px 20px;
+  min-height: 120px;
+  max-height: 280px;
+  overflow-y: auto;
+}
+
+/* Fade-in animation for preview */
+@keyframes fade-up {
+  from { opacity: 0; transform: translateY(4px); }
+  to   { opacity: 1; transform: translateY(0); }
+}
+.animate-fade-up {
+  animation: fade-up 0.15s ease-out;
+}
+
+/* Pin badge pulse */
+@keyframes pin-pulse {
+  0%, 100% { transform: scale(1); }
+  50% { transform: scale(1.15); }
+}
+.pin-pulse {
+  animation: pin-pulse 0.3s ease-in-out;
+}
