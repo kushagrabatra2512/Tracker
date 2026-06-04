@@ -406,7 +406,7 @@ export default function DashboardView() {
       pdf.setTextColor(255, 255, 255); pdf.setFontSize(20); pdf.setFont('helvetica', 'bold');
       pdf.text('Performance Analytics Report', pageW / 2, 26, { align: 'center' });
       pdf.setFontSize(13); pdf.setTextColor(224, 231, 255);
-      pdf.text('Miraj Sankdecha', pageW / 2, 44, { align: 'center' });
+      pdf.text('Kushagra Batra', pageW / 2, 44, { align: 'center' });
       const now     = new Date();
       const dateStr = now.toLocaleDateString('en-IN', { weekday: 'long', year: 'numeric', month: 'long', day: 'numeric' });
       const timeStr = now.toLocaleTimeString('en-IN', { hour: '2-digit', minute: '2-digit', second: '2-digit' });
@@ -436,7 +436,7 @@ export default function DashboardView() {
         srcY += sliceH; first = false;
         if (srcY < imgH) pdf.addPage();
       }
-      pdf.save(`analytics-report-miraj-${now.toISOString().split('T')[0]}.pdf`);
+      pdf.save(`analytics-report-Kushagra-${now.toISOString().split('T')[0]}.pdf`);
       addToast('Report downloaded successfully!', 'success');
     } catch (err) {
       console.error('PDF error:', err);
@@ -599,7 +599,7 @@ export default function DashboardView() {
                 </div>
                 <div>
                   <p className="text-xs font-semibold text-indigo-200 uppercase tracking-wider">Report Prepared For</p>
-                  <p className="text-xl font-extrabold tracking-tight">Miraj Sankdecha</p>
+                  <p className="text-xl font-extrabold tracking-tight">Kushagra Batra</p>
                 </div>
               </div>
               <div className="relative text-right text-xs space-y-1">
