@@ -23,8 +23,36 @@ import {
 import ConfirmationModal from '../components/ConfirmationModal';
 import CustomSelect from '../components/CustomSelect';
 import DatePicker from '../components/DatePicker';
-import TimePicker from '../components/TimePicker';
 import * as XLSX from 'xlsx';
+
+// Parse HH:MM string → decimal hours
+const parseHHMM = (str) => {
+  if (!str || !String(str).includes(':')) {
+    const n = parseFloat(str);
+    return isNaN(n) ? 0 : n;
+  }
+  const [h, m] = String(str).split(':').map(Number);
+  if (isNaN(h) || isNaN(m)) return 0;
+  return h + m / 60;
+};
+
+// Format decimal hours → HH:MM string
+const toHHMM = (decimalHours) => {
+  const total = Math.round((decimalHours || 0) * 60);
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  return `${String(h).padStart(2, '0')}:${String(m).padStart(2, '0')}`;
+};
+
+// Display decimal hours as "Xh Ym" for summaries
+const fmtHoursMinutes = (decimalHours) => {
+  const total = Math.round((decimalHours || 0) * 60);
+  const h = Math.floor(total / 60);
+  const m = total % 60;
+  if (h === 0) return `${m}m`;
+  if (m === 0) return `${h}h`;
+  return `${h}h ${m}m`;
+};
 
 const generateTempId = () => {
   return 'new_' + Math.random().toString(36).substr(2, 9);
@@ -278,16 +306,14 @@ export default function TaskHistoryView() {
 
   const loadWorksheet = (date) => {
     const dayEntries = entries.filter(e => e.date === date);
-    // Exclude pure note-only entries (time=0, output=0, no start_time) — those belong to the
-    // Notes view and must never be edited or deleted through the task worksheet.
-    const taskEntries = dayEntries.filter(e =>
+    const taskEntriesForDay = dayEntries.filter(e =>
       parseFloat(e.time_spent || 0) > 0 || (e.output_count || 0) > 0 || !!e.start_time
     );
-    worksheetOriginalIdsRef.current = taskEntries.map(e => e.id);
+    worksheetOriginalIdsRef.current = taskEntriesForDay.map(e => e.id);
 
     let rows;
-    if (taskEntries.length > 0) {
-      const sorted = [...taskEntries].sort((a, b) => {
+    if (taskEntriesForDay.length > 0) {
+      const sorted = [...taskEntriesForDay].sort((a, b) => {
         if (!a.start_time) return 1;
         if (!b.start_time) return -1;
         return a.start_time.localeCompare(b.start_time);
@@ -301,7 +327,8 @@ export default function TaskHistoryView() {
         output_count: e.output_count,
         remarks: e.remarks || '',
         journal_category: e.journal_category || 'Remark',
-        time_spent: e.time_spent
+        time_spent: e.time_spent || 0,
+        time_spent_hhmm: toHHMM(parseFloat(e.time_spent) || 0)
       }));
     } else {
       if (isWeekend(date)) {
@@ -314,20 +341,21 @@ export default function TaskHistoryView() {
           output_count: 0,
           remarks: '',
           journal_category: 'Remark',
-          time_spent: 0
+          time_spent: 0,
+          time_spent_hhmm: '00:00'
         }];
       } else {
-        const dateShift = getShiftForDate(date);
         rows = [{
           id: generateTempId(),
           process_id: processes[0]?.id || '',
           work_done: '',
-          start_time: dateShift.start,
+          start_time: '',
           end_time: '',
           output_count: 0,
           remarks: '',
           journal_category: 'Remark',
-          time_spent: 0
+          time_spent: 0,
+          time_spent_hhmm: '00:00'
         }];
       }
     }
@@ -354,22 +382,17 @@ export default function TaskHistoryView() {
 
 
   const handleOpenAddForGap = (gapStart, gapEnd, date) => {
-    // 1. Load the existing worksheet rows and update the ref
     loadWorksheet(date);
-
-    // 2. Set dates/open modal
     setFormDate(date);
     setIsInlineAddingProcess(false);
     setInlineProcessName('');
 
-    // 3. Calculate gap duration and time spent
     const [sh, sm] = gapStart.split(':').map(Number);
     const [eh, em] = gapEnd.split(':').map(Number);
     let diffMin = (eh * 60 + em) - (sh * 60 + sm);
     if (diffMin < 0) diffMin += 1440;
-    const timeSpent = parseFloat((diffMin / 60).toFixed(1));
+    const timeSpent = parseFloat((diffMin / 60).toFixed(4));
 
-    // 4. Append the new row representing the gap to worksheetRows
     setWorksheetRows(prev => {
       const isDefaultRow = prev.length === 1 && prev[0].end_time === '' && prev[0].work_done === '';
       const baseRows = isDefaultRow ? [] : prev;
@@ -384,7 +407,8 @@ export default function TaskHistoryView() {
           output_count: 0,
           remarks: '',
           journal_category: 'Remark',
-          time_spent: timeSpent
+          time_spent: timeSpent,
+          time_spent_hhmm: toHHMM(timeSpent)
         }
       ];
     });
@@ -393,25 +417,19 @@ export default function TaskHistoryView() {
   };
 
   const handleAddRow = () => {
-    let defaultStart = '';
-    if (worksheetRows.length > 0) {
-      defaultStart = worksheetRows[worksheetRows.length - 1].end_time || '';
-    } else {
-      const dateShift = getShiftForDate(formDate);
-      defaultStart = dateShift.start;
-    }
     setWorksheetRows(prev => [
       ...prev,
       {
         id: generateTempId(),
         process_id: processes[0]?.id || '',
         work_done: '',
-        start_time: defaultStart,
+        start_time: '',
         end_time: '',
         output_count: 0,
         remarks: '',
         journal_category: 'Remark',
-        time_spent: 0
+        time_spent: 0,
+        time_spent_hhmm: '00:00'
       }
     ]);
   };
@@ -422,7 +440,6 @@ export default function TaskHistoryView() {
 
   const handleClearWorksheet = () => {
     if (window.confirm("Are you sure you want to clear all rows in this worksheet?")) {
-      const dateShift = getShiftForDate(formDate);
       const defaultRow = isWeekend(formDate)
         ? {
             id: generateTempId(),
@@ -433,18 +450,20 @@ export default function TaskHistoryView() {
             output_count: 0,
             remarks: '',
             journal_category: 'Remark',
-            time_spent: 0
+            time_spent: 0,
+            time_spent_hhmm: '00:00'
           }
         : {
             id: generateTempId(),
             process_id: processes[0]?.id || '',
             work_done: '',
-            start_time: dateShift.start,
+            start_time: '',
             end_time: '',
             output_count: 0,
             remarks: '',
             journal_category: 'Remark',
-            time_spent: 0
+            time_spent: 0,
+            time_spent_hhmm: '00:00'
           };
       setWorksheetRows([defaultRow]);
       addToast("Worksheet cleared", "info");
@@ -470,47 +489,9 @@ export default function TaskHistoryView() {
         }
       }
 
-      if (field === 'start_time' || field === 'end_time') {
-        if (row.start_time && row.end_time) {
-          const [sh, sm] = row.start_time.split(':').map(Number);
-          const [eh, em] = row.end_time.split(':').map(Number);
-          let diffMin = (eh * 60 + em) - (sh * 60 + sm);
-          if (diffMin < 0) diffMin += 1440;
-          row.time_spent = parseFloat((diffMin / 60).toFixed(1));
-        } else {
-          row.time_spent = 0;
-        }
-      }
-
-      if (field === 'end_time' && value) {
-        if (idx < newRows.length - 1) {
-          const nextRow = newRows[idx + 1];
-          nextRow.start_time = value;
-          if (nextRow.start_time && nextRow.end_time) {
-            const [sh, sm] = nextRow.start_time.split(':').map(Number);
-            const [eh, em] = nextRow.end_time.split(':').map(Number);
-            let diffMin = (eh * 60 + em) - (sh * 60 + sm);
-            if (diffMin < 0) diffMin += 1440;
-            nextRow.time_spent = parseFloat((diffMin / 60).toFixed(1));
-          } else {
-            nextRow.time_spent = 0;
-          }
-        } else {
-          const dateShift = getShiftForDate(formDate);
-          if (value !== dateShift.end) {
-            newRows.push({
-              id: generateTempId(),
-              process_id: processes[0]?.id || '',
-              work_done: '',
-              start_time: value,
-              end_time: '',
-              output_count: 0,
-              remarks: '',
-              journal_category: 'Remark',
-              time_spent: 0
-            });
-          }
-        }
+      // HH:MM input → update time_spent decimal
+      if (field === 'time_spent_hhmm') {
+        row.time_spent = parseHHMM(value);
       }
 
       return newRows;
@@ -716,10 +697,6 @@ export default function TaskHistoryView() {
         addToast(`Please enter a work description for row ${i + 1}`, "warning");
         return;
       }
-      if ((row.start_time && !row.end_time) || (!row.start_time && row.end_time)) {
-        addToast(`Please fill both Start and End time for row ${i + 1}, or clear both`, "warning");
-        return;
-      }
     }
 
     setModalLoading(true);
@@ -803,12 +780,13 @@ export default function TaskHistoryView() {
       return;
     }
 
-    const headers = ['Date', 'Process Name', 'Work Description', 'Time Spent (Hours)', 'Output Count', 'Remarks/Learning'];
+    const headers = ['Date', 'Process Name', 'Work Description', 'Time Spent (HH:MM)', 'Time Spent (Hours)', 'Output Count', 'Remarks/Learning'];
     const rows = filteredEntries.map(e => [
       e.date,
       e.process_name,
       e.work_done.replace(/"/g, '""'),
-      e.time_spent,
+      toHHMM(parseFloat(e.time_spent) || 0),
+      parseFloat(e.time_spent || 0).toFixed(2),
       e.output_count,
       (e.remarks || '').replace(/"/g, '""')
     ]);
@@ -840,14 +818,14 @@ export default function TaskHistoryView() {
       'Date': e.date,
       'Process Name': e.process_name,
       'Work Description': e.work_done,
-      'Time Spent (Hours)': e.time_spent,
+      'Time Spent (HH:MM)': toHHMM(parseFloat(e.time_spent) || 0),
+      'Time Spent (Hours)': parseFloat(e.time_spent || 0).toFixed(2),
       'Output Count': e.output_count,
       'Remarks/Learning': e.remarks || ''
     }));
 
     const worksheet = XLSX.utils.json_to_sheet(exportData);
     
-    // Auto-fit columns
     const maxLens = {};
     exportData.forEach(row => {
       Object.keys(row).forEach(key => {
@@ -1176,7 +1154,7 @@ export default function TaskHistoryView() {
                                 </span>
                                 {dayTotalHours > 0 && (
                                   <span className="inline-flex items-center gap-1 px-2 py-0.5 text-[10px] font-bold bg-indigo-50 text-indigo-700 rounded-md border border-indigo-100">
-                                    <Clock className="w-3 h-3" />{dayTotalHours.toFixed(1)}h
+                                    <Clock className="w-3 h-3" />{toHHMM(dayTotalHours)}
                                   </span>
                                 )}
                                 {dayTotalOutput > 0 && (
@@ -1213,12 +1191,8 @@ export default function TaskHistoryView() {
                             {entry.work_done || <span className="text-slate-300 italic text-xs">—</span>}
                           </td>
                           <td className="px-4 py-3 text-right font-mono text-sm text-slate-700 whitespace-nowrap">
-                            <div>{entry.time_spent}h</div>
-                            {entry.start_time && entry.end_time && (
-                              <div className="text-[10px] text-slate-400 font-sans mt-0.5">
-                                {formatTime12h(entry.start_time)} – {formatTime12h(entry.end_time)}
-                              </div>
-                            )}
+                            <div className="font-bold">{toHHMM(parseFloat(entry.time_spent) || 0)}</div>
+                            <div className="text-[10px] text-slate-400 font-sans mt-0.5">{parseFloat(entry.time_spent || 0).toFixed(2)}h</div>
                           </td>
                           <td className="px-4 py-3 text-right font-mono text-sm text-slate-700 whitespace-nowrap">
                             {entry.output_count.toLocaleString()}
@@ -1292,7 +1266,7 @@ export default function TaskHistoryView() {
                     </div>
                     <div className="flex items-center gap-1.5 shrink-0">
                       {dayTotalHours > 0 && (
-                        <span className="text-[10px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-100 px-1.5 py-0.5 rounded-md">{dayTotalHours.toFixed(1)}h</span>
+                        <span className="text-[10px] font-bold text-indigo-700 bg-indigo-50 border border-indigo-100 px-1.5 py-0.5 rounded-md">{toHHMM(dayTotalHours)}</span>
                       )}
                       {dayTotalOutput > 0 && (
                         <span className="text-[10px] font-bold text-emerald-700 bg-emerald-50 border border-emerald-100 px-1.5 py-0.5 rounded-md">{dayTotalOutput} out</span>
@@ -1334,12 +1308,7 @@ export default function TaskHistoryView() {
                         <div className="flex items-center gap-3 text-xs">
                           <span className="flex items-center gap-1 text-slate-600 font-medium">
                             <Clock className="w-3 h-3 text-slate-400" />
-                            {entry.time_spent}h
-                            {entry.start_time && entry.end_time && (
-                              <span className="text-slate-400 ml-0.5">
-                                ({formatTime12h(entry.start_time)} – {formatTime12h(entry.end_time)})
-                              </span>
-                            )}
+                            {toHHMM(parseFloat(entry.time_spent) || 0)}
                           </span>
                           <span className="text-slate-400">·</span>
                           <span className="text-slate-600 font-medium">{entry.output_count} output</span>
@@ -1505,27 +1474,27 @@ export default function TaskHistoryView() {
 
                       {/* Card Body Grid */}
                       <div className={`grid grid-cols-1 gap-4 ${isNonProductiveRow(row.process_id) ? 'md:grid-cols-2' : 'md:grid-cols-2 lg:grid-cols-4'}`}>
-                        {/* Time Interval */}
+                        {/* Time Spent HH:MM */}
                         <div className="space-y-1.5">
                           <label className="block text-[10px] font-bold text-slate-400 uppercase tracking-wider">
-                            Time Interval
+                            Time Spent (HH:MM)
                           </label>
-                          <div className="flex items-center gap-2">
-                            <TimePicker
-                              value={row.start_time || ''}
-                              onChange={(e) => handleUpdateRowField(row.id, 'start_time', e.target.value)}
-                              placeholder="Start"
-                            />
-                            <span className="text-slate-300 font-bold">→</span>
-                            <TimePicker
-                              value={row.end_time || ''}
-                              onChange={(e) => handleUpdateRowField(row.id, 'end_time', e.target.value)}
-                              placeholder="End"
-                            />
-                          </div>
-                          {row.time_spent > 0 && (
+                          <input
+                            type="text"
+                            placeholder="e.g. 02:30"
+                            value={row.time_spent_hhmm ?? toHHMM(parseFloat(row.time_spent) || 0)}
+                            onChange={(e) => handleUpdateRowField(row.id, 'time_spent_hhmm', e.target.value)}
+                            onBlur={(e) => {
+                              // normalize on blur
+                              const val = e.target.value.trim();
+                              const parsed = parseHHMM(val);
+                              handleUpdateRowField(row.id, 'time_spent_hhmm', toHHMM(parsed));
+                            }}
+                            className="w-full border border-slate-200 hover:border-indigo-300 focus:border-indigo-500 focus:ring-2 focus:ring-indigo-500/10 focus:outline-none rounded-xl px-3.5 py-2.5 text-xs font-mono font-bold text-slate-700 bg-slate-50 focus:bg-white transition"
+                          />
+                          {parseFloat(row.time_spent) > 0 && (
                             <span className="inline-block text-[10px] font-bold text-indigo-700 bg-indigo-50 px-2 py-0.5 rounded border border-indigo-100/50 mt-1">
-                              {row.time_spent} hr{row.time_spent === 1 ? '' : 's'}
+                              {parseFloat(row.time_spent).toFixed(2)}h decimal
                             </span>
                           )}
                         </div>
@@ -1656,13 +1625,13 @@ export default function TaskHistoryView() {
                       {totalHrs > 0 && (
                         <>
                           <span className="text-slate-300">·</span>
-                          <span>Total: <span className="text-slate-800 font-bold">{totalHrs.toFixed(1)}h</span></span>
+                          <span>Total: <span className="text-slate-800 font-bold">{toHHMM(totalHrs)}</span></span>
                           {breakHrs > 0 && (
                             <>
                               <span className="text-slate-300">·</span>
-                              <span>Non-Work: <span className="text-amber-600 font-bold">{breakHrs.toFixed(1)}h</span></span>
+                              <span>Non-Work: <span className="text-amber-600 font-bold">{toHHMM(breakHrs)}</span></span>
                               <span className="text-slate-300">·</span>
-                              <span>Net Work: <span className="text-emerald-600 font-bold">{netHrs.toFixed(1)}h</span></span>
+                              <span>Net Work: <span className="text-emerald-600 font-bold">{toHHMM(netHrs)}</span></span>
                             </>
                           )}
                         </>
